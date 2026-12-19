@@ -3,9 +3,6 @@ name: Build Geode Mod
 on:
   workflow_dispatch:
   push:
-    branches:
-      - "**"
-
 jobs:
   build:
     strategy:

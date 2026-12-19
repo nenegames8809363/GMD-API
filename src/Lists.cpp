@@ -6,6 +6,19 @@
 #include <Geode/utils/JsonValidation.hpp>
 #include <Geode/cocos/support/base64.h>
 
+#include <filesystem>
+#include <string>
+
+// Geode 6: funcoes de arquivo usam asp::fs::Path em vez de std::filesystem::path
+template <class P>
+static asp::fs::Path gmdToAsp(P const& p) {
+    if constexpr (requires { asp::fs::Path::fromStdPath(p); }) {
+        return asp::fs::Path::fromStdPath(p);
+    } else {
+        return asp::fs::Path(p.string());
+    }
+}
+
 using namespace geode::prelude;
 using namespace gmd;
 
@@ -30,7 +43,7 @@ ImportGmdList& ImportGmdList::setType(GmdListFileType type) {
 }
 
 Result<Ref<GJLevelList>> ImportGmdList::intoList() {
-    GEODE_UNWRAP_INTO(auto data, file::readString(m_impl->path)
+    GEODE_UNWRAP_INTO(auto data, file::readString(gmdToAsp(m_impl->path))
         .mapErr([this](std::string err) { return fmt::format("Unable to read {}: {}", m_impl->path, err); })
     );
     handlePlistDataForParsing(data);
@@ -78,7 +91,7 @@ geode::Result<geode::ByteVector> ExportGmdList::intoBytes() const {
 }
 geode::Result<> ExportGmdList::intoFile(std::filesystem::path const& path) const {
     GEODE_UNWRAP_INTO(auto data, this->intoBytes());
-    GEODE_UNWRAP(file::writeBinary(path, data));
+    GEODE_UNWRAP(file::writeBinary(gmdToAsp(path), data));
     return Ok();
 }
 

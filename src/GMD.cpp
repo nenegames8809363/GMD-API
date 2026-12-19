@@ -6,6 +6,19 @@
 #include <Geode/utils/JsonValidation.hpp>
 #include <Geode/cocos/support/base64.h>
 
+#include <filesystem>
+#include <string>
+
+// Geode 6: funcoes de arquivo usam asp::fs::Path em vez de std::filesystem::path
+template <class P>
+static asp::fs::Path gmdToAsp(P const& p) {
+    if constexpr (requires { asp::fs::Path::fromStdPath(p); }) {
+        return asp::fs::Path::fromStdPath(p);
+    } else {
+        return asp::fs::Path(p.string());
+    }
+}
+
 using namespace geode::prelude;
 using namespace gmd;
 
@@ -67,11 +80,11 @@ geode::Result<std::string> ImportGmdFile::getLevelData() const {
     }
     switch (m_type.value()) {
         case GmdFileType::Gmd: {
-            return file::readString(m_path).mapErr([this](std::string err) { return fmt::format("Unable to read {}: {}", m_path, err); });
+            return file::readString(gmdToAsp(m_path)).mapErr([this](std::string err) { return fmt::format("Unable to read {}: {}", m_path, err); });
         } break;
     
         case GmdFileType::Lvl: {
-            GEODE_UNWRAP_INTO(auto data, file::readBinary(m_path));
+            GEODE_UNWRAP_INTO(auto data, file::readBinary(gmdToAsp(m_path)));
             unsigned char* unzippedData;
             auto count = ZipUtils::ccInflateMemory(
                 data.data(),
@@ -92,7 +105,7 @@ geode::Result<std::string> ImportGmdFile::getLevelData() const {
         case GmdFileType::Gmd2: {
             try {
                 GEODE_UNWRAP_INTO(
-                    auto unzip, file::Unzip::create(m_path)
+                    auto unzip, file::Unzip::create(gmdToAsp(m_path))
                         .mapErr([](std::string err) { return fmt::format("Unable to read file: {}", err); })
                 );
 
@@ -241,7 +254,7 @@ geode::Result<ByteVector> ExportGmdFile::intoBytes() const {
             auto count = ZipUtils::ccDeflateMemory(
                 reinterpret_cast<unsigned char*>(data.data()),
                 data.size(),
-                &zippedData
+                &zippedData, 0
             );
             if (!count) {
                 return Err("Unable to compress level data");
@@ -265,7 +278,7 @@ geode::Result<ByteVector> ExportGmdFile::intoBytes() const {
                 auto path = std::filesystem::path(std::string(m_level->getAudioFileName()));
                 json["song-file"] = path.filename().string();
                 json["song-is-custom"] = m_level->m_songID;
-                GEODE_UNWRAP(zip.addFrom(path));
+                GEODE_UNWRAP(zip.addFrom(gmdToAsp(path)));
             }
             GEODE_UNWRAP(zip.add("level.meta", json.dump()));
             GEODE_UNWRAP(zip.add("level.data", data));
@@ -281,7 +294,7 @@ geode::Result<ByteVector> ExportGmdFile::intoBytes() const {
 
 geode::Result<> ExportGmdFile::intoFile(std::filesystem::path const& path) const {
     GEODE_UNWRAP_INTO(auto data, this->intoBytes());
-    GEODE_UNWRAP(file::writeBinary(path, data));
+    GEODE_UNWRAP(file::writeBinary(gmdToAsp(path), data));
     return Ok();
 }
 
